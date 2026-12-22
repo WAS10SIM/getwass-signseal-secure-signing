@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SignSeal — Secure Document Signing · Concept Demo</title>
+<meta name="description" content="Fictional concept demo of a secure document e-signing platform: signing flow, audit trail, RBAC, token expiry, CSRF, CSP/HSTS and encryption-at-rest architecture.">
+<style>
+:root{
+  --ink:#101826; --ink2:#1b2740; --paper:#f6f1e7; --paper2:#fffdf7; --line:#ddd2bd;
+  --seal:#a31621; --seal2:#c1272d; --gold:#b98a2f; --ok:#177245; --warn:#9a6206;
+  --mut:#5c6474; --radius:18px; --shadow:0 18px 44px rgba(16,24,38,.16);
+  --serif:Georgia,"Times New Roman",ui-serif,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--sans);color:var(--ink);background:var(--paper);line-height:1.55;-webkit-text-size-adjust:100%}
+img,canvas{max-width:100%}
+a{color:inherit}
+.wrap{width:min(1120px,100% - 32px);margin-inline:auto}
+h1,h2,h3{font-family:var(--serif);line-height:1.08;margin:0;font-weight:600;letter-spacing:-.01em}
+h2{font-size:clamp(1.7rem,6vw,2.6rem)}
+h3{font-size:1.18rem}
+p{margin:0}
+.eyebrow{font:700 .72rem/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--seal)}
+.lede{color:var(--mut);font-size:1.05rem;max-width:56ch}
+section{padding:56px 0}
+.sec-head{display:grid;gap:10px;margin-bottom:26px}
+
+/* header */
+header{position:sticky;top:0;z-index:40;background:rgba(246,241,231,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:12px;padding:12px 0}
+.logo{display:flex;align-items:center;gap:10px;font-family:var(--serif);font-size:1.25rem;font-weight:700;text-decoration:none}
+.seal-dot{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--seal2),var(--seal) 65%);color:#fff;display:grid;place-items:center;font:700 .8rem var(--serif);box-shadow:inset 0 0 0 2px rgba(255,255,255,.35);flex:none}
+.demo-pill{font:700 .64rem/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;border:1px dashed var(--seal);color:var(--seal);border-radius:999px;padding:5px 9px}
+nav{margin-left:auto;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{text-decoration:none;font-size:.88rem;font-weight:600;padding:8px 10px;border-radius:999px;white-space:nowrap}
+nav a:hover{background:#ece2cd}
+@media(max-width:640px){.demo-pill{display:none} nav a{padding:8px 7px;font-size:.82rem}}
+
+/* hero */
+.hero{padding:44px 0 40px;background:
+  radial-gradient(560px 300px at 88% -60px,rgba(185,138,47,.22),transparent 65%),
+  radial-gradient(520px 320px at -80px 30%,rgba(163,22,33,.10),transparent 65%),var(--paper)}
+.hero-grid{display:grid;gap:34px;align-items:center}
+@media(min-width:900px){.hero-grid{grid-template-columns:1.05fr .95fr}}
+h1{font-size:clamp(2.5rem,10vw,4.4rem)}
+h1 em{color:var(--seal);font-style:italic}
+.hero-copy{display:grid;gap:18px;justify-items:start}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px}
+.btn{appearance:none;border:0;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:8px;
+  font:700 .95rem var(--sans);padding:14px 22px;border-radius:999px;background:var(--ink);color:var(--paper2);
+  transition:transform .25s ease,opacity .25s ease}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(0)}
+.btn.seal{background:var(--seal)}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:600 .74rem var(--mono);border:1px solid var(--line);background:var(--paper2);border-radius:999px;padding:6px 11px}
+
+/* shared-object document */
+.doc{background:var(--paper2);border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow);
+  padding:26px 24px 22px;position:relative;transform:rotate(-1.2deg);
+  transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.doc:hover{transform:rotate(0deg) translateY(-4px)}
+.doc::before{content:"";position:absolute;inset:10px;border:1px solid #eee3cb;border-radius:4px;pointer-events:none}
+.doc-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.doc h3{font-size:1.35rem}
+.doc .meta{font:500 .72rem var(--mono);color:var(--mut);word-break:break-all}
+.doc-lines{margin:18px 0;display:grid;gap:9px}
+.doc-lines i{display:block;height:8px;border-radius:4px;background:#e9e0cb}
+.doc-lines i:nth-child(2){width:92%}.doc-lines i:nth-child(3){width:96%}.doc-lines i:nth-child(4){width:64%}
+.sig-zone{margin-top:8px;border-top:1.5px solid var(--ink);padding-top:8px;min-height:64px;position:relative}
+.sig-zone small{font:600 .68rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+#heroSig{font-family:"Segoe Script","Brush Script MT",cursive;font-size:1.9rem;color:var(--ink2);min-height:44px}
+#heroSig img{height:52px;display:block}
+.stamp{position:absolute;right:6px;bottom:2px;width:86px;height:86px;border:2.5px solid var(--seal);border-radius:50%;
+  color:var(--seal);display:grid;place-items:center;text-align:center;font:800 .62rem/1.35 var(--mono);letter-spacing:.1em;
+  transform:rotate(-12deg) scale(2.2);opacity:0;pointer-events:none;background:rgba(163,22,33,.05)}
+.stamp.on{animation:stamp .45s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes stamp{to{transform:rotate(-12deg) scale(1);opacity:1}}
+.status{font:800 .68rem var(--mono);letter-spacing:.1em;text-transform:uppercase;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.st-await{background:#f7e8c8;color:var(--warn)} .st-signed{background:#d9efdf;color:var(--ok)} .st-expired{background:#f3d9d9;color:var(--seal)}
+
+/* cards / lists */
+.grid{display:grid;gap:16px}
+@media(min-width:760px){.grid.c2{grid-template-columns:1fr 1fr}.grid.c3{grid-template-columns:repeat(3,1fr)}}
+.card{background:var(--paper2);border:1px solid var(--line);border-radius:var(--radius);padding:22px;display:grid;gap:10px;align-content:start;
+  transition:transform .25s ease}
+.card:hover{transform:translateY(-3px)}
+.card p{color:var(--mut);font-size:.94rem}
+.card .tag{font:700 .68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center}
+.fbtn{appearance:none;cursor:pointer;border:1px solid var(--line);background:var(--paper2);border-radius:999px;
+  font:700 .85rem var(--sans);padding:9px 16px;transition:transform .2s ease,opacity .2s ease}
+.fbtn[aria-pressed="true"]{background:var(--ink);color:var(--paper2);border-color:var(--ink)}
+.search{flex:1 1 180px;min-width:0}
+input[type="search"],input[type="text"],input[type="email"]{width:100%;font:400 1rem var(--sans);color:var(--ink);
+  background:var(--paper2);border:1.5px solid var(--line);border-radius:12px;padding:13px 15px}
+input:focus{outline:3px solid rgba(185,138,47,.45);border-color:var(--gold)}
+input[aria-invalid="true"]{border-color:var(--seal)}
+.docrow{display:flex;gap:14px;align-items:flex-start;background:var(--paper2);border:1px solid var(--line);
+  border-radius:var(--radius);padding:18px;transition:transform .25s ease}
+.docrow:hover{transform:translateY(-2px)}
+.docrow.active{box-shadow:inset 0 0 0 2px var(--gold)}
+.doc-ic{width:46px;height:56px;flex:none;border:1.5px solid var(--ink);border-radius:5px;display:grid;place-items:center;
+  font:800 .6rem var(--mono);background:linear-gradient(180deg,#fff, #f1e8d2)}
+.docrow .grow{flex:1;min-width:0;display:grid;gap:3px}
+.docrow h3{font-size:1.05rem}
+.docrow .meta{font:500 .72rem var(--mono);color:var(--mut);word-break:break-all}
+.small-btn{appearance:none;cursor:pointer;border:0;border-radius:999px;background:var(--ink);color:#fff;
+  font:700 .85rem var(--sans);padding:10px 18px;transition:transform .2s ease,opacity .2s ease;flex:none}
+.small-btn:hover{transform:translateY(-1px)}
+.small-btn[disabled]{opacity:.4;cursor:not-allowed}
+.empty{border:1.5px dashed var(--line);border-radius:var(--radius);padding:28px;text-align:center;color:var(--mut)}
+
+/* signing room */
+.room{background:var(--ink);color:var(--paper);border-radius:26px;padding:26px 20px;box-shadow:var(--shadow)}
+@media(min-width:760px){.room{padding:36px}}
+.room h2{color:#fff}.room .lede{color:#b9c2d6}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0 24px}
+.step{font:700 .74rem var(--mono);letter-spacing:.06em;border:1px solid #39466a;color:#aeb9d2;border-radius:999px;padding:7px 12px}
+.step.on{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.step.done{background:var(--ok);border-color:var(--ok);color:#fff}
+.room-grid{display:grid;gap:20px}
+@media(min-width:900px){.room-grid{grid-template-columns:.9fr 1.1fr}}
+.panel{background:#16203a;border:1px solid #2a385c;border-radius:var(--radius);padding:22px;display:grid;gap:14px;align-content:start}
+.panel h3{color:#fff}
+.panel p{color:#b9c2d6;font-size:.93rem}
+label{font:700 .82rem var(--sans);display:grid;gap:7px;color:#e8ecf6}
+label input{background:#0d1528;border-color:#2a385c;color:#fff}
+.err{color:#ff9aa2;font-size:.82rem;font-weight:600;min-height:1.1em}
+.hint{color:#8fa0c2;font-size:.8rem}
+.check{display:flex;gap:11px;align-items:flex-start;font-weight:500;font-size:.92rem;cursor:pointer}
+.check input{width:22px;height:22px;flex:none;accent-color:var(--seal2);margin-top:1px}
+.tabs{display:flex;gap:8px}
+.tab{appearance:none;cursor:pointer;border:1px solid #39466a;background:transparent;color:#cdd6ec;border-radius:999px;
+  font:700 .88rem var(--sans);padding:10px 20px}
+.tab[aria-selected="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.pad-wrap{background:var(--paper2);border-radius:14px;padding:10px}
+#pad{width:100%;height:190px;display:block;touch-action:none;border-radius:8px;
+  background:repeating-linear-gradient(180deg,transparent 0 37px,#eee3cb 37px 38px);cursor:crosshair}
+.pad-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 4px 2px;color:var(--mut);font-size:.8rem}
+.link-btn{appearance:none;border:0;background:none;cursor:pointer;font:700 .85rem var(--sans);color:var(--seal);padding:6px}
+#typedPreview{font-family:"Segoe Script","Brush Script MT",cursive;font-size:2.2rem;color:var(--ink2);
+  background:var(--paper2);border-radius:14px;min-height:96px;display:grid;place-items:center;padding:14px;text-align:center;word-break:break-word}
+.receipt{border:1.5px dashed var(--gold);border-radius:var(--radius);padding:20px;display:grid;gap:8px;background:rgba(185,138,47,.08)}
+.receipt .meta{font:500 .74rem var(--mono);color:#d8c391;word-break:break-all}
+[hidden]{display:none !important}
+
+/* audit */
+.timeline{position:relative;display:grid;gap:0;margin-left:8px}
+.timeline::before{content:"";position:absolute;left:7px;top:8px;bottom:8px;width:2px;background:var(--line)}
+.ev{position:relative;padding:0 0 22px 36px}
+.ev::before{content:"";position:absolute;left:0;top:4px;width:16px;height:16px;border-radius:50%;
+  background:var(--paper2);border:3px solid var(--gold)}
+.ev.signed::before{border-color:var(--seal);background:var(--seal)}
+.ev b{display:block}
+.ev .meta{font:500 .72rem var(--mono);color:var(--mut);word-break:break-all}
+.ev p{color:var(--mut);font-size:.92rem}
+
+/* tables, code */
+.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper2)}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:.9rem}
+th,td{padding:12px 14px;text-align:left;border-bottom:1px solid #eee3cb}
+th{font:700 .7rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+.yes{color:var(--ok);font-weight:800}.no{color:#b6ab90}
+.code-shell{background:#0d1528;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.code-tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:10px 10px 0}
+.code-tabs::-webkit-scrollbar{display:none}
+.ctab{appearance:none;cursor:pointer;border:0;background:transparent;color:#93a5c9;font:700 .8rem var(--mono);
+  padding:10px 14px;border-radius:10px 10px 0 0;white-space:nowrap}
+.ctab[aria-selected="true"]{background:#16203a;color:#fff}
+.code-body{background:#16203a;padding:6px 0 14px}
+pre{margin:0;padding:16px 20px;overflow-x:auto;color:#dbe4f7;font:400 .8rem/1.65 var(--mono)}
+.copy-row{display:flex;justify-content:flex-end;padding:0 14px}
+.copy-btn{appearance:none;cursor:pointer;border:1px solid #39466a;background:transparent;color:#cdd6ec;
+  border-radius:999px;font:700 .78rem var(--sans);padding:8px 16px}
+.token-bar{display:grid;gap:10px}
+.token-bar .row{display:grid;gap:5px}
+.token-bar .lab{display:flex;justify-content:space-between;gap:10px;font-size:.86rem}
+.token-bar .lab b{font-family:var(--mono);font-size:.76rem;color:var(--seal)}
+.track{height:10px;border-radius:6px;background:#ece2cd;overflow:hidden}
+.fill{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--gold),var(--seal2));
+  transform-origin:left;transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+footer{border-top:1px solid var(--line);padding:36px 0 48px;color:var(--mut);font-size:.9rem}
+footer .wrap{display:grid;gap:8px}
+:focus-visible{outline:3px solid rgba(185,138,47,.65);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001s !important;transition-duration:.001s !important}
+  .doc{transform:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="logo" href="#top"><span class="seal-dot" aria-hidden="true">S</span>SignSeal</a>
+    <span class="demo-pill">Fictional concept · Demo</span>
+    <nav aria-label="Sections">
+      <a href="#documents">Documents</a><a href="#sign">Sign</a><a href="#audit">Audit</a>
+      <a href="#security">Security</a><a href="#code">Code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<!-- HERO / shared object -->
+<div class="hero"><div class="wrap hero-grid">
+  <div class="hero-copy">
+    <p class="eyebrow">Secure e-signing · architecture showcase</p>
+    <h1>Sign it like<br>it <em>matters.</em></h1>
+    <p class="lede">A fictional concept demo of a document-signing platform — the signing room below is fully
+      interactive, and the signature you draw lands on this very document, flips its status, and extends a
+      hash-chained audit trail. No real documents, accounts, or signatures are involved.</p>
+    <div class="cta-row">
+      <a class="btn seal" href="#sign">Open the signing room</a>
+      <a class="btn ghost" href="#security">Read the security design</a>
+    </div>
+    <div class="chips" aria-label="Design features">
+      <span class="chip">Hash-chained audit</span><span class="chip">Expiring signed links</span>
+      <span class="chip">RBAC roles</span><span class="chip">Envelope encryption</span>
+    </div>
+  </div>
+  <article class="doc" aria-label="The document you will sign in this demo">
+    <div class="doc-top">
+      <div><h3 id="heroDocTitle">Mutual NDA — Concept</h3>
+      <p class="meta" id="heroDocMeta">doc_demo_001 · SHA-256 9f2c…a41b · v3</p></div>
+      <span class="status st-await" id="heroStatus">Awaiting signature</span>
+    </div>
+    <div class="doc-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="sig-zone">
+      <div id="heroSig" aria-live="polite"></div>
+      <small>Signer signature — appears here when you sign below</small>
+      <div class="stamp" id="heroStamp" aria-hidden="true">SIGNED<br>DEMO<br>SEAL</div>
+    </div>
+  </article>
+</div></div>
+
+<!-- DOCUMENTS -->
+<section id="documents"><div class="wrap">
+  <div class="sec-head">
+    <p class="eyebrow">01 · Document inbox</p>
+    <h2>Every document, one clear state.</h2>
+    <p class="lede">Filter and search are validated on the client and, in the production design, re-validated
+      on the server — the UI is never the security boundary. Pick a document to load it into the signing room.</p>
+  </div>
+  <div class="filters" role="group" aria-label="Filter documents">
+    <button class="fbtn" data-filter="all" aria-pressed="true">All</button>
+    <button class="fbtn" data-filter="awaiting" aria-pressed="false">Awaiting</button>
+    <button class="fbtn" data-filter="signed" aria-pressed="false">Signed</button>
+    <button class="fbtn" data-filter="expired" aria-pressed="false">Expired</button>
+    <span class="search"><input type="search" id="docSearch" placeholder="Search documents…" aria-label="Search documents" maxlength="60"></span>
+  </div>
+  <div class="grid" id="docList"></div>
+  <p class="empty" id="docEmpty" hidden>No documents match — try clearing the search.</p>
+</div></section>
+
+<!-- SIGNING ROOM -->
+<section id="sign"><div class="wrap">
+  <div class="room">
+    <p class="eyebrow">02 · Signing room</p>
+    <h2 style="margin-top:8px">Review. Verify. Sign.</h2>
+    <p class="lede" style="margin-top:10px">A three-step flow with real form validation, a draw-or-type
+      signature pad, attempt rate-limiting, and a demo receipt. Nothing leaves your browser.</p>
+    <div class="steps" aria-label="Signing progress">
+      <span class="step on" id="step1">1 · Review</span>
+      <span class="step" id="step2">2 · Identity</span>
+      <span class="step" id="step3">3 · Signature</span>
+      <span class="step" id="step4">4 · Sealed</span>
+    </div>
+    <div class="room-grid">
+      <div class="panel">
+        <h3 id="roomDocTitle">Mutual NDA — Concept</h3>
+        <p id="roomDocDesc">Fictional mutual non-disclosure agreement used only to demonstrate the flow.</p>
+        <p class="hint" id="roomDocMeta">doc_demo_001 · SHA-256 9f2c…a41b · signing link expires in 72 h (design)</p>
+        <label>Full legal name (demo)
+          <input type="text" id="fName" autocomplete="name" maxlength="80" placeholder="e.g. Alex Example">
+        </label>
+        <p class="err" id="eName" role="alert"></p>
+        <label>Email for the receipt (demo)
+          <input type="email" id="fEmail" autocomplete="email" maxlength="120" placeholder="you@example.com">
+        </label>
+        <p class="err" id="eEmail" role="alert"></p>
+        <label class="check"><input type="checkbox" id="fConsent">
+          <span>I agree to sign electronically and understand this is a fictional demo with no legal effect.</span></label>
+        <p class="err" id="eConsent" role="alert"></p>
+      </div>
+
+      <div class="panel">
+        <div class="tabs" role="tablist" aria-label="Signature method">
+          <button class="tab" role="tab" id="tabDraw" aria-selected="true">Draw</button>
+          <button class="tab" role="tab" id="tabType" aria-selected="false">Type</button>
+        </div>
+        <div id="drawPane">
+          <div class="pad-wrap">
+            <canvas id="pad" width="640" height="380" aria-label="Signature drawing pad"></canvas>
+            <div class="pad-foot"><span id="padHint">Draw with finger, mouse, or stylus</span>
+              <button class="link-btn" id="clearPad" type="button">Clear</button></div>
+          </div>
+        </div>
+        <div id="typePane" hidden>
+          <label>Type your signature
+            <input type="text" id="fTyped" maxlength="40" placeholder="Your name, as a signature">
+          </label>
+          <div id="typedPreview" aria-live="polite">Your signature</div>
+        </div>
+        <p class="err" id="eSig" role="alert"></p>
+        <button class="btn seal" id="signBtn" type="button" style="justify-content:center">Sign &amp; seal document</button>
+        <p class="hint" id="rateHint">Attempt guard: repeated invalid submissions trigger a cooldown —
+          the same pattern the API enforces per account + IP in production.</p>
+        <div class="receipt" id="receipt" hidden>
+          <h3 style="color:#fff">Demo receipt — sealed ✓</h3>
+          <p class="meta" id="receiptMeta"></p>
+          <p style="font-size:.88rem">In production this receipt is emailed via a single-use, expiring signed
+            link and stored beside the encrypted document. Here, it exists only on this page.</p>
+          <button class="btn ghost" id="resetDemo" type="button" style="color:#fff;box-shadow:inset 0 0 0 1.5px #fff;justify-self:start">Reset demo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<!-- AUDIT -->
+<section id="audit"><div class="wrap">
+  <div class="sec-head">
+    <p class="eyebrow">03 · Audit trail</p>
+    <h2>Every event, chained to the last.</h2>
+    <p class="lede">Each audit entry hashes the previous entry's hash, so silently editing history breaks the
+      chain. Sign above and watch a new link appear — then verify the whole chain in your browser.</p>
+  </div>
+  <div class="timeline" id="timeline"></div>
+  <div class="cta-row" style="margin-top:6px">
+    <button class="btn" id="verifyChain" type="button">Verify hash chain</button>
+    <span class="chip" id="chainResult" aria-live="polite">Chain not yet verified</span>
+  </div>
+</div></section>
+
+<!-- SECURITY -->
+<section id="security"><div class="wrap">
+  <div class="sec-head">
+    <p class="eyebrow">04 · Security architecture</p>
+    <h2>Designed like it will be attacked.</h2>
+    <p class="lede">The production design behind this concept. This page itself holds no accounts, secrets, or
+      real data — the controls below describe how the fullstack version is built.</p>
+  </div>
+  <div class="grid c3">
+    <article class="card"><span class="tag">Auth</span><h3>Sessions, not passwords in the browser</h3>
+      <p>OIDC / passkey sign-in, server-side sessions in <b>HttpOnly, Secure, SameSite=Lax</b> cookies.
+        No tokens in localStorage, so an XSS bug can't exfiltrate a session.</p></article>
+    <article class="card"><span class="tag">RBAC</span><h3>Least-privilege roles</h3>
+      <p>Owner, Signer, Viewer, and Auditor permissions are checked on every server action — hiding a
+        button is UX, never authorization. Matrix below.</p></article>
+    <article class="card"><span class="tag">Rate limiting</span><h3>Throttles where abuse lives</h3>
+      <p>Token-bucket limits per account + IP on sign-in, signing, and link redemption, with exponential
+        backoff and a 429 + <span style="font-family:var(--mono)">Retry-After</span> contract.</p></article>
+    <article class="card"><span class="tag">CSRF</span><h3>Forged requests don't sign</h3>
+      <p>SameSite cookies plus a per-session CSRF token required on every mutating action, verified
+        server-side with a constant-time compare.</p></article>
+    <article class="card"><span class="tag">Headers</span><h3>CSP &amp; HSTS by default</h3>
+      <p>Strict Content-Security-Policy with nonces, HSTS with preload, <span style="font-family:var(--mono)">nosniff</span>,
+        frame-ancestors <span style="font-family:var(--mono)">'none'</span> — see the Headers code tab.</p></article>
+    <article class="card"><span class="tag">Encryption</span><h3>Envelope encryption at rest</h3>
+      <p>Each document gets a unique AES-256-GCM data key, wrapped by a KMS master key. Database and
+        object storage only ever hold ciphertext; keys rotate without re-encrypting files.</p></article>
+  </div>
+
+  <div class="grid c2" style="margin-top:16px">
+    <div class="table-scroll"><table aria-label="Role permission matrix">
+      <thead><tr><th>Capability</th><th>Owner</th><th>Signer</th><th>Viewer</th><th>Auditor</th></tr></thead>
+      <tbody>
+        <tr><td>Upload &amp; send documents</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><td>Sign a document</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td></tr>
+        <tr><td>View signed copies</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+        <tr><td>Export audit trail</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td></tr>
+        <tr><td>Manage members &amp; roles</td><td class="yes">✓</td><td class="no">—</td><td class="no">—</td><td class="no">—</td></tr>
+      </tbody></table></div>
+    <article class="card">
+      <span class="tag">Token expiry design</span><h3>Short lives, single uses</h3>
+      <div class="token-bar">
+        <div class="row"><div class="lab"><span>Access token</span><b>15 min</b></div>
+          <div class="track"><div class="fill" style="transform:scaleX(.08)"></div></div></div>
+        <div class="row"><div class="lab"><span>Refresh token (rotating, reuse = revoke family)</span><b>7 days</b></div>
+          <div class="track"><div class="fill" style="transform:scaleX(.45)"></div></div></div>
+        <div class="row"><div class="lab"><span>Signing link (single-use, HMAC-signed)</span><b>72 h</b></div>
+          <div class="track"><div class="fill" style="transform:scaleX(.7)"></div></div></div>
+        <div class="row"><div class="lab"><span>Download signed URL</span><b>5 min</b></div>
+          <div class="track"><div class="fill" style="transform:scaleX(.05)"></div></div></div>
+      </div>
+      <p>Expiry is enforced server-side against stored token hashes — a leaked link dies on first use or
+        timeout, whichever comes first.</p>
+    </article>
+  </div>
+</div></section>
+
+<!-- CODE -->
+<section id="code"><div class="wrap">
+  <div class="sec-head">
+    <p class="eyebrow">05 · Implementation</p>
+    <h2>The code behind the controls.</h2>
+    <p class="lede">Representative snippets from the fullstack build — validation, security headers, signed
+      URLs, the GitHub → Vercel pipeline, tests, and the README architecture summary.</p>
+  </div>
+  <div class="code-shell">
+    <div class="code-tabs" role="tablist" aria-label="Code samples">
+      <button class="ctab" role="tab" aria-selected="true" data-pane="pane-validation">validation.ts</button>
+      <button class="ctab" role="tab" aria-selected="false" data-pane="pane-headers">headers.ts</button>
+      <button class="ctab" role="tab" aria-selected="false" data-pane="pane-signed">signed-url.ts</button>
+      <button class="ctab" role="tab" aria-selected="false" data-pane="pane-pipeline">pipeline.yml</button>
+      <button class="ctab" role="tab" aria-selected="false" data-pane="pane-tests">signing.test.ts</button>
+      <button class="ctab" role="tab" aria-selected="false" data-pane="pane-readme">README.md</button>
+    </div>
+    <div class="code-body">
+      <div class="copy-row"><button class="copy-btn" id="copyCode" type="button">Copy snippet</button></div>
+
+<pre id="pane-validation" class="cpane"><code>// Server-side validation — the client checks are only UX.
+import { z } from "zod";
+
+export const signRequest = z.object({
+  documentId: z.string().regex(/^doc_[a-z0-9]{8,}$/),
+  signerName: z.string().trim().min(3).max(80),
+  signerEmail: z.string().email().max(120),
+  consent: z.literal(true),
+  signaturePng: z.string().max(400_000)
+    .startsWith("data:image/png;base64,"),
+  csrfToken: z.string().min(32),
+});
+
+export async function signDocument(req: Request) {
+  const session = await requireSession(req);        // 401 if absent/expired
+  await requireRole(session, ["owner", "signer"]);  // RBAC, server-side
+  await rateLimit(`sign:${session.userId}`, 10, "1m"); // 429 + Retry-After
+  const body = signRequest.parse(await req.json()); // 422 on bad input
+  assertCsrf(session, body.csrfToken);              // constant-time compare
+  return sealDocument(body, session);               // encrypt + audit-append
+}</code></pre>
+
+<pre id="pane-headers" class="cpane" hidden><code>// Security headers applied to every response (middleware).
+export function securityHeaders(nonce: string) {
+  return {
+    "Content-Security-Policy": [
+      "default-src 'self'",
+      `script-src 'self' 'nonce-${nonce}'`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join("; "),
+    "Strict-Transport-Security":
+      "max-age=63072000; includeSubDomains; preload",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  };
+}</code></pre>
+
+<pre id="pane-signed" class="cpane" hidden><code>// Single-use, expiring download links (HMAC-SHA256).
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export function signedUrl(docId: string, ttlSec = 300) {
+  const exp = Math.floor(Date.now() / 1000) + ttlSec;
+  const payload = `${docId}.${exp}.${crypto.randomUUID()}`; // nonce = single use
+  const sig = createHmac("sha256", process.env.LINK_SECRET!)
+    .update(payload).digest("base64url");
+  return `/d/${payload}.${sig}`;
+}
+
+export function verifySignedUrl(token: string) {
+  const [docId, exp, nonce, sig] = token.split(".");
+  if (Number(exp) &lt; Date.now() / 1000) return null;      // expired
+  const expected = createHmac("sha256", process.env.LINK_SECRET!)
+    .update(`${docId}.${exp}.${nonce}`).digest("base64url");
+  const ok = timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+  return ok &amp;&amp; consumeNonce(nonce) ? docId : null;        // replay-proof
+}</code></pre>
+
+<pre id="pane-pipeline" class="cpane" hidden><code># .github/workflows/deploy.yml — GitHub → Vercel
+name: deploy
+on: { push: { branches: [main] }, pull_request: {} }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck &amp;&amp; npm run lint
+      - run: npm test            # unit + API tests
+      - run: npm run test:e2e    # Playwright signing flow
+      - run: npm audit --audit-level=high
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx vercel pull --yes --environment=production
+        env: { VERCEL_TOKEN: "${{ secrets.VERCEL_TOKEN }}" }
+      - run: npx vercel build --prod
+      - run: npx vercel deploy --prebuilt --prod</code></pre>
+
+<pre id="pane-tests" class="cpane" hidden><code>// Tests that guard the security contract, not just the happy path.
+describe("signing", () =&gt; {
+  it("rejects a viewer role (RBAC)", async () =&gt; {
+    const res = await signAs("viewer", validPayload());
+    expect(res.status).toBe(403);
+  });
+  it("rejects a missing CSRF token", async () =&gt; {
+    const res = await signAs("signer", { ...validPayload(), csrfToken: "" });
+    expect(res.status).toBe(422);
+  });
+  it("rate-limits repeated attempts", async () =&gt; {
+    for (let i = 0; i &lt; 10; i++) await signAs("signer", validPayload());
+    expect((await signAs("signer", validPayload())).status).toBe(429);
+  });
+  it("signed links expire and cannot be replayed", async () =&gt; {
+    const url = signedUrl("doc_demo_001", 1);
+    expect(verifySignedUrl(url.split("/d/")[1])).toBe("doc_demo_001");
+    expect(verifySignedUrl(url.split("/d/")[1])).toBeNull(); // single use
+  });
+  it("audit chain detects tampering", async () =&gt; {
+    const chain = await getAuditChain("doc_demo_001");
+    chain[1].event = "edited";
+    expect(await verifyChain(chain)).toBe(false);
+  });
+});</code></pre>
+
+<pre id="pane-readme" class="cpane" hidden><code># SignSeal (concept) — architecture
+
+Next.js (App Router) on Vercel · Postgres · S3-compatible object storage
+· KMS envelope encryption · OIDC/passkey auth
+
+## Request path
+Browser → edge middleware (CSP nonce, HSTS, rate-limit pre-check)
+       → server action (session → RBAC → CSRF → zod validation)
+       → domain service (seal: AES-256-GCM encrypt, hash, audit-append)
+       → Postgres (metadata + audit chain) / object store (ciphertext)
+
+## Invariants
+- No document plaintext at rest; per-document data keys, KMS-wrapped.
+- Every state change appends a hash-chained audit event in the
+  same transaction as the change itself.
+- Links are capabilities: HMAC-signed, expiring, single-use,
+  stored as hashes so a DB leak yields no usable links.
+- Authorization is server-side on every action; UI hiding is UX.
+
+## Environments
+Preview per PR (Vercel) → staging → production, promoted only
+after typecheck, lint, unit/API tests, Playwright e2e, npm audit.</code></pre>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <p><b>SignSeal is a fictional concept demo.</b> No real company, clients, documents, accounts, or legally
+    binding signatures exist here; names and hashes are illustrative. Built as a portfolio sample of secure
+    fullstack design: validation, RBAC, token expiry, rate limiting, CSRF, CSP/HSTS, encryption at rest,
+    signed URLs, audit chaining, tests, and a GitHub → Vercel pipeline.</p>
+  <p style="font-family:var(--mono);font-size:.78rem">sample-secure-document-signing · static demo · no data leaves your browser</p>
+</div></footer>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const errors = [];
+window.addEventListener("error", (e) => errors.push(String(e.message || e)));
+
+/* ---------- data (fictional) ---------- */
+const docs = [
+  { id:"doc_demo_001", title:"Mutual NDA — Concept", kind:"NDA", status:"awaiting",
+    desc:"Fictional mutual non-disclosure agreement used only to demonstrate the flow.",
+    hash:"9f2c…a41b", note:"signing link expires in 72 h (design)" },
+  { id:"doc_demo_002", title:"Freelance Services Agreement — Concept", kind:"AGR", status:"awaiting",
+    desc:"Fictional services agreement with scope, milestones, and payment terms sections.",
+    hash:"51be…07d3", note:"signing link expires in 72 h (design)" },
+  { id:"doc_demo_003", title:"Offer Letter — Concept", kind:"OFR", status:"signed",
+    desc:"Fictional offer letter, already sealed in this demo data set.",
+    hash:"c804…e219", note:"sealed · receipt issued (demo)" },
+  { id:"doc_demo_004", title:"Vendor DPA — Concept", kind:"DPA", status:"expired",
+    desc:"Fictional data-processing addendum whose signing link lapsed — expiry working as designed.",
+    hash:"77aa…b6f0", note:"link expired · request a fresh single-use link" },
+];
+let activeId = "doc_demo_001";
+let filter = "all";
+const statusLabel = { awaiting:"Awaiting signature", signed:"Signed", expired:"Link expired" };
+const statusClass = { awaiting:"st-await", signed:"st-signed", expired:"st-expired" };
+
+function renderDocs(){
+  const q = $("#docSearch").value.trim().toLowerCase().slice(0,60);
+  const list = docs.filter(d =>
+    (filter === "all" || d.status === filter) &&
+    (!q || d.title.toLowerCase().includes(q) || d.id.includes(q)));
+  $("#docList").innerHTML = list.map(d => `
+    <article class="docrow ${d.id === activeId ? "active" : ""}">
+      <div class="doc-ic" aria-hidden="true">${d.kind}</div>
+      <div class="grow">
+        <h3>${d.title}</h3>
+        <p class="meta">${d.id} · SHA-256 ${d.hash} · ${d.note}</p>
+      </div>
+      <span class="status ${statusClass[d.status]}">${statusLabel[d.status]}</span>
+      <button class="small-btn" data-open="${d.id}" ${d.status === "expired" ? "disabled" : ""}>
+        ${d.status === "signed" ? "View" : "Sign"}</button>
+    </article>`).join("");
+  $("#docEmpty").hidden = list.length > 0;
+  document.querySelectorAll("[data-open]").forEach(b =>
+    b.addEventListener("click", () => selectDoc(b.dataset.open, true)));
+}
+function selectDoc(id, scroll){
+  activeId = id;
+  const d = docs.find(x => x.id === id);
+  $("#heroDocTitle").textContent = d.title;
+  $("#heroDocMeta").textContent = `${d.id} · SHA-256 ${d.hash} · v3`;
+  const hs = $("#heroStatus");
+  hs.textContent = statusLabel[d.status];
+  hs.className = "status " + statusClass[d.status];
+  $("#roomDocTitle").textContent = d.title;
+  $("#roomDocDesc").textContent = d.desc;
+  $("#roomDocMeta").textContent = `${d.id} · SHA-256 ${d.hash} · ${d.note}`;
+  renderDocs();
+  if (scroll) document.getElementById("sign").scrollIntoView({ behavior:"smooth" });
+}
+document.querySelectorAll(".fbtn").forEach(b => b.addEventListener("click", () => {
+  filter = b.dataset.filter;
+  document.querySelectorAll(".fbtn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  renderDocs();
+}));
+$("#docSearch").addEventListener("input", renderDocs);
+
+/* ---------- hashing + audit chain ---------- */
+async function sha256(text){
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,"0")).join("");
+  } catch (_) { /* fallback: FNV-1a, demo only */
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++){ h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16).padStart(8,"0").repeat(8);
+  }
+}
+const audit = [];
+async function addAudit(event, detail, signed){
+  const prev = audit.length ? audit[audit.length - 1].hash : "genesis";
+  const time = new Date().toISOString();
+  const hash = await sha256(prev + "|" + event + "|" + time);
+  audit.push({ event, detail, time, prev, hash, signed: !!signed });
+  renderAudit();
+}
+function renderAudit(){
+  $("#timeline").innerHTML = audit.map(e => `
+    <div class="ev ${e.signed ? "signed" : ""}">
+      <b>${e.event}</b><p>${e.detail}</p>
+      <p class="meta">${e.time} · prev ${e.prev.slice(0,10)}… → hash ${e.hash.slice(0,10)}…</p>
+    </div>`).join("");
+}
+$("#verifyChain").addEventListener("click", async () => {
+  let prev = "genesis", ok = true;
+  for (const e of audit){
+    const h = await sha256(prev + "|" + e.event + "|" + e.time);
+    if (h !== e.hash || e.prev !== prev){ ok = false; break; }
+    prev = e.hash;
+  }
+  $("#chainResult").textContent = ok
+    ? `Chain verified ✓ ${audit.length} events, no tampering`
+    : "Chain broken ✗ an entry was altered";
+});
+
+/* ---------- signature pad ---------- */
+const pad = $("#pad"), ctx = pad.getContext("2d");
+let drawing = false, strokes = 0, last = null, method = "draw";
+function padPos(e){
+  const r = pad.getBoundingClientRect();
+  return { x:(e.clientX - r.left) * pad.width / r.width,
+           y:(e.clientY - r.top) * pad.height / r.height };
+}
+ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#1b2740";
+pad.addEventListener("pointerdown", (e) => {
+  drawing = true; last = padPos(e); pad.setPointerCapture(e.pointerId);
+  ctx.beginPath(); ctx.moveTo(last.x, last.y);
+});
+pad.addEventListener("pointermove", (e) => {
+  if (!drawing) return;
+  const p = padPos(e);
+  ctx.lineTo(p.x, p.y); ctx.stroke();
+  strokes++; last = p;
+  $("#padHint").textContent = "Signature captured — clear to redo";
+});
+["pointerup","pointercancel"].forEach(ev => pad.addEventListener(ev, () => { drawing = false; }));
+$("#clearPad").addEventListener("click", () => {
+  ctx.clearRect(0,0,pad.width,pad.height); strokes = 0;
+  $("#padHint").textContent = "Draw with finger, mouse, or stylus";
+});
+function setMethod(m){
+  method = m;
+  $("#tabDraw").setAttribute("aria-selected", String(m === "draw"));
+  $("#tabType").setAttribute("aria-selected", String(m === "type"));
+  $("#drawPane").hidden = m !== "draw";
+  $("#typePane").hidden = m !== "type";
+}
+$("#tabDraw").addEventListener("click", () => setMethod("draw"));
+$("#tabType").addEventListener("click", () => setMethod("type"));
+$("#fTyped").addEventListener("input", (e) => {
+  $("#typedPreview").textContent = e.target.value.trim() || "Your signature";
+});
+
+/* ---------- validation + rate-limit guard + signing ---------- */
+let failTimes = [], lockedUntil = 0;
+function setErr(id, inputId, msg){
+  $(id).textContent = msg || "";
+  if (inputId) $(inputId).setAttribute("aria-invalid", msg ? "true" : "false");
+  return !msg;
+}
+function validate(){
+  const name = $("#fName").value.trim();
+  const email = $("#fEmail").value.trim();
+  let ok = true;
+  ok = setErr("#eName","#fName",
+    name.length >= 3 ? "" : "Enter your full name (at least 3 characters).") && ok;
+  ok = setErr("#eEmail","#fEmail",
+    /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? "" : "Enter a valid email for the demo receipt.") && ok;
+  ok = setErr("#eConsent", null,
+    $("#fConsent").checked ? "" : "Consent is required before signing.") && ok;
+  const sigOk = method === "draw" ? strokes >= 8 : $("#fTyped").value.trim().length >= 3;
+  ok = setErr("#eSig", null,
+    sigOk ? "" : (method === "draw"
+      ? "Draw your signature on the pad first."
+      : "Type your signature (at least 3 characters).")) && ok;
+  return ok;
+}
+["#fName","#fEmail","#fTyped"].forEach(s => $(s).addEventListener("input", () => {
+  $("#step2").className = "step " + ($("#fName").value.trim() && $("#fEmail").value.trim() ? "done" : "on");
+}));
+async function sign(){
+  const now = Date.now();
+  if (now < lockedUntil){
+    $("#rateHint").textContent =
+      `Cooldown active — try again in ${Math.ceil((lockedUntil - now)/1000)} s (rate-limit demo).`;
+    return false;
+  }
+  if (!validate()){
+    failTimes = failTimes.filter(t => now - t < 60000); failTimes.push(now);
+    if (failTimes.length >= 4){
+      lockedUntil = now + 15000; failTimes = [];
+      $("#rateHint").textContent =
+        "Too many invalid attempts — 15 s cooldown. In production the API returns 429 + Retry-After.";
+      addAudit("Rate limit triggered", "Repeated invalid signing attempts throttled (demo guard).");
+    }
+    return false;
+  }
+  const d = docs.find(x => x.id === activeId);
+  const signer = $("#fName").value.trim();
+  const sigHash = (await sha256(
+    method === "draw" ? pad.toDataURL() : $("#fTyped").value.trim())).slice(0,16);
+  d.status = "signed"; d.note = "sealed · receipt issued (demo)";
+  /* shared object: the hero document receives the same signature */
+  $("#heroSig").innerHTML = method === "draw"
+    ? `<img alt="Your demo signature" src="${pad.toDataURL()}">`
+    : "";
+  if (method === "type") $("#heroSig").textContent = $("#fTyped").value.trim();
+  $("#heroStamp").classList.remove("on"); void $("#heroStamp").offsetWidth;
+  $("#heroStamp").classList.add("on");
+  selectDoc(activeId, false);
+  $("#step1").className = "step done"; $("#step2").className = "step done";
+  $("#step3").className = "step done"; $("#step4").className = "step on";
+  $("#receipt").hidden = false;
+  $("#receiptMeta").textContent =
+    `doc ${d.id} · signer ${signer} (demo) · signature SHA-256 ${sigHash}… · ${new Date().toISOString()}`;
+  await addAudit("Document signed & sealed",
+    `${d.title} signed by ${signer} (demo identity) via ${method} signature.`, true);
+  document.getElementById("top").scrollIntoView({ behavior:"smooth" });
+  return true;
+}
+$("#signBtn").addEventListener("click", sign);
+$("#resetDemo").addEventListener("click", () => location.reload());
+
+/* ---------- code tabs + copy ---------- */
+document.querySelectorAll(".ctab").forEach(t => t.addEventListener("click", () => {
+  document.querySelectorAll(".ctab").forEach(x => x.setAttribute("aria-selected", String(x === t)));
+  document.querySelectorAll(".cpane").forEach(p => { p.hidden = p.id !== t.dataset.pane; });
+}));
+$("#copyCode").addEventListener("click", async () => {
+  const pane = document.querySelector(".cpane:not([hidden])");
+  try { await navigator.clipboard.writeText(pane.innerText); $("#copyCode").textContent = "Copied ✓"; }
+  catch (_) { $("#copyCode").textContent = "Copy unavailable here"; }
+  setTimeout(() => { $("#copyCode").textContent = "Copy snippet"; }, 2000);
+});
+
+/* ---------- boot + self-test hook ---------- */
+(async () => {
+  renderDocs();
+  await addAudit("Document created", "Mutual NDA — Concept prepared from template v3 (demo data).");
+  await addAudit("Signing link issued", "Single-use HMAC-signed link, 72 h expiry (design) — demo event.");
+  await addAudit("Document opened", "Signer opened the signing room; identity step presented.");
+  if (new URLSearchParams(location.search).has("selftest")){
+    $("#fName").value = "Alex Example";
+    $("#fEmail").value = "alex@example.com";
+    $("#fConsent").checked = true;
+    const r = pad.getBoundingClientRect();
+    const way = [[.15,.65],[.3,.3],[.45,.7],[.6,.35],[.75,.6],[.88,.45]];
+    const pts = [];
+    for (let i = 0; i < way.length - 1; i++)
+      for (let j = 0; j < 6; j++)
+        pts.push([way[i][0] + (way[i+1][0]-way[i][0])*j/6,
+                  way[i][1] + (way[i+1][1]-way[i][1])*j/6]);
+    pts.push(way[way.length - 1]);
+    pad.dispatchEvent(new PointerEvent("pointerdown",
+      { clientX:r.left + r.width*pts[0][0], clientY:r.top + r.height*pts[0][1], pointerId:1, bubbles:true }));
+    for (const [x,y] of pts.slice(1))
+      pad.dispatchEvent(new PointerEvent("pointermove",
+        { clientX:r.left + r.width*x, clientY:r.top + r.height*y, pointerId:1, bubbles:true }));
+    pad.dispatchEvent(new PointerEvent("pointerup", { pointerId:1, bubbles:true }));
+    const signed = await sign();
+    const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    document.body.dataset.selftest =
+      `signed=${signed} strokes=${strokes} audit=${audit.length} ` +
+      `heroSigned=${!!$("#heroSig").querySelector("img")} overflow=${overflow} errors=${errors.length}`;
+  }
+})();
+</script>
+</body>
+</html>
